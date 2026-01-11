@@ -17,29 +17,28 @@ namespace Jaya.Ui.Converters
 {
     public class FileSystemObjectToImageConverter : IValueConverter
     {
-        readonly MemoryCacheService _cache;
+        readonly MemoryCacheService? _cache;
 
         public FileSystemObjectToImageConverter()
         {
             _cache = ServiceLocator.Instance.GetService<MemoryCacheService>();
         }
 
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             var fso = value as FileSystemObjectModel;
             if (fso == null)
                 return null;
 
             var iconSize = 48;
-            if (parameter != null)
-                iconSize = int.Parse(parameter as string);
+            if (parameter is string p && int.TryParse(p, out var parsedSize))
+                iconSize = parsedSize;
 
             Uri uri;
-            var assets = AvaloniaLocator.Current.GetService<IAssetLoader>();
             switch (fso.Type)
             {
                 case FileSystemObjectType.Drive:
-                    uri = new Uri(Constants.GetImageUrl(string.Format("Hdd-{0}.png", iconSize)), UriKind.RelativeOrAbsolute); ;
+                    uri = new Uri(Constants.GetImageUrl(string.Format("Hdd-{0}.png", iconSize)), UriKind.RelativeOrAbsolute);
                     break;
 
                 case FileSystemObjectType.Directory:
@@ -47,61 +46,76 @@ namespace Jaya.Ui.Converters
                     break;
 
                 case FileSystemObjectType.File:
-                    return GetFileImage(fso as FileModel, iconSize, assets);
+                    return GetFileImage(fso as FileModel, iconSize);
 
                 default:
                     return null;
             }
 
+                try
+                {
+                    if (uri == null)
+                        return null;
 
-            return new Bitmap(assets.Open(uri));
+                    return new Bitmap(uri.ToString());
+                }
+                catch
+                {
+                    return null;
+                }
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         {
             throw new NotImplementedException();
         }
 
-        Bitmap AddOrGetFromCache(Uri uri, IAssetLoader assets, Uri fallbackUri = null)
+        Bitmap? AddOrGetFromCache(Uri uri, Uri? fallbackUri = null)
         {
-            if (_cache.TryGetValue(uri, out Bitmap image))
-                return image;
+            if (uri == null)
+                return null;
+
+            if (_cache != null && _cache.TryGetValue(uri, out Bitmap cachedImage))
+                return cachedImage;
+
+            Bitmap? image = null;
 
             try
             {
-                image = new Bitmap(assets.Open(uri));
-                _cache.Set(uri, image);
-
+                image = new Bitmap(uri.ToString());
+                _cache?.Set(uri, image);
+                return image;
             }
-            catch (FileNotFoundException)
+            catch (Exception)
             {
                 if (fallbackUri == null)
                     return null;
 
-                if (_cache.TryGetValue(fallbackUri, out image))
+                if (_cache != null && _cache.TryGetValue(fallbackUri, out Bitmap cachedFallback))
                 {
-                    _cache.Set(uri, image);
-                    return image;
+                    _cache?.Set(uri, cachedFallback);
+                    return cachedFallback;
                 }
 
-                image = new Bitmap(assets.Open(fallbackUri));
-                _cache.Set(fallbackUri, image);
+                image = new Bitmap(fallbackUri.ToString());
+                _cache?.Set(fallbackUri, image);
+                return image;
             }
-
-            return image;
         }
 
-        Bitmap GetFileImage(FileModel fso, int iconSize, IAssetLoader assets)
+        Bitmap? GetFileImage(FileModel? fso, int iconSize)
         {
             var fallbackUri = new Uri(Constants.GetImageUrl(string.Format("File-{0}.png", iconSize)), UriKind.RelativeOrAbsolute);
+            if (fso == null)
+                return AddOrGetFromCache(fallbackUri);
 
             if (string.IsNullOrEmpty(fso.Extension))
-                return AddOrGetFromCache(fallbackUri, assets);
+                return AddOrGetFromCache(fallbackUri);
 
             var extensionImageFile = Constants.GetImageUrl(string.Format("FileExtensions/{0}-{1}.png", fso.Extension, iconSize));
             var uri = new Uri(extensionImageFile, UriKind.RelativeOrAbsolute);
 
-            return AddOrGetFromCache(uri, assets, fallbackUri);
+            return AddOrGetFromCache(uri, fallbackUri);
         }
     }
 }

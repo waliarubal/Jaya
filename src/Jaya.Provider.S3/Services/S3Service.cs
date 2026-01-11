@@ -12,24 +12,25 @@ namespace Jaya.Provider.S3.Services
 {
     public class S3Service : ProviderServiceBase
     {
-        static readonly IAmazonS3 client;
+        // TODO: Implement IFileCreateService.CreateDirectoryAsync for S3 provider
         readonly ConfigModel _config = new ConfigModel();
         
         public S3Service()
         {
             Name = "Amazon S3";
             ImagePath = "avares://Jaya.Provider.S3/Assets/Images/AmazonS3-32.png";
+            Image = LoadImageFromPath(ImagePath);
             Description = "View your Amazon S3 accounts, inspect their contents and play with directories & files stored within them.";
             ConfigurationEditorType = typeof(ConfigurationView);
         }
 
-        public override async Task<DirectoryModel> GetDirectoryAsync(AccountModelBase account, DirectoryModel directory = null)
+        public override async Task<DirectoryModel?> GetDirectoryAsync(AccountModelBase account, DirectoryModel? directory = null)
         {
             var model = Task.FromResult(new DirectoryModel());
             return await model;
         }
 
-        protected override async Task<AccountModelBase> AddAccountAsync(AccountModelBase account = null)
+        protected override async Task<AccountModelBase?> AddAccountAsync(AccountModelBase? account = null)
         {
             var provider = new AccountModel("aps","aprs");
             return await Task.FromResult(provider);
@@ -39,7 +40,8 @@ namespace Jaya.Provider.S3.Services
         {
             var config = GetConfiguration<ConfigModel>();
 
-            var isRemoved = config.Accounts.Remove(account as AccountModel);
+            var acc = account as AccountModel;
+            var isRemoved = acc != null && config.Accounts.Remove(acc);
             if (isRemoved)
                 SetConfiguration(config);
 
@@ -52,7 +54,7 @@ namespace Jaya.Provider.S3.Services
             return await Task.Run(() => config.Accounts);
         }
 
-        public override Task FormatAsync(AccountModelBase account, DirectoryModel directory = null)
+        public override Task FormatAsync(AccountModelBase account, DirectoryModel? directory = null)
         {
             throw new NotImplementedException();
         }

@@ -10,13 +10,13 @@ namespace Jaya.Ui.ViewModels
 {
     public class PreviewViewModel : ViewModelBase
     {
-        readonly SharedService _shared;
+        readonly SharedService? _shared;
 
         public PreviewViewModel()
         {
             _shared = GetService<SharedService>();
         }
 
-        public PaneConfigModel PaneConfig => _shared.PaneConfiguration;
+        public PaneConfigModel PaneConfig => _shared?.PaneConfiguration ?? new PaneConfigModel();
     }
 }

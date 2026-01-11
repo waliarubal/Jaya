@@ -5,43 +5,68 @@
 using Jaya.Shared;
 using Jaya.Shared.Base;
 using Jaya.Shared.Models;
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 using System;
+using System.Collections.Generic;
 
 namespace Jaya.Ui.Models
 {
     public class ApplicationConfigModel : ConfigModelBase
     {
 
-        [JsonProperty]
+        [JsonPropertyName("isItemCheckBoxVisible")]
         public bool IsItemCheckBoxVisible
         {
             get => Get<bool>();
             set => Set(value);
         }
 
-        [JsonProperty]
+        [JsonPropertyName("isFileNameExtensionVisible")]
         public bool IsFileNameExtensionVisible
         {
             get => Get<bool>();
             set => Set(value);
         }
 
-        [JsonProperty]
+        [JsonPropertyName("isHiddenItemVisible")]
         public bool IsHiddenItemVisible
         {
             get => Get<bool>();
             set => Set(value);
         }
 
-        [JsonProperty]
+        [JsonPropertyName("detailsViewSortSettings")]
+        public Dictionary<string, DirectorySortSetting> DetailsViewSortSettings
+        {
+            get
+            {
+                var value = Get<Dictionary<string, DirectorySortSetting>>();
+                if (value == null)
+                {
+                    value = new Dictionary<string, DirectorySortSetting>();
+                    Set(value, nameof(DetailsViewSortSettings), false);
+                }
+
+                return value;
+            }
+            set => Set(value);
+        }
+
+        [JsonPropertyName("detailsViewSortDefault")]
+        public DirectorySortSetting? DetailsViewSortDefault
+        {
+            get => Get<DirectorySortSetting?>();
+            set => Set(value);
+        }
+
+        [JsonPropertyName("widthPx")]
         public double WidthPx
         {
             get => Get<double>();
             set => Set(value);
         }
 
-        [JsonProperty]
+        [JsonPropertyName("heightPx")]
         public double HeightPx
         {
             get => Get<double>();
@@ -49,6 +74,7 @@ namespace Jaya.Ui.Models
         }
 
 
+        [System.Text.Json.Serialization.JsonIgnore]
         public ThemeModel Theme
         {
             get => Get<ThemeModel>();
@@ -56,14 +82,21 @@ namespace Jaya.Ui.Models
             {
                 if (Set(value))
                 {
-                    ThemeManager.Instance.SelectedTheme = value;
+                    ThemeManager.Instance.ApplyTheme(value);
                     Set(value.Name, nameof(ThemeName), false);
                 }
             }
         }
 
-        [JsonProperty]
-        string ThemeName
+        [JsonPropertyName("preferIterm")]
+        public bool PreferIterm
+        {
+            get => Get<bool>();
+            set => Set(value);
+        }
+
+        [JsonPropertyName("themeName")]
+        public string ThemeName
         {
             get => Get<string>();
             set
@@ -89,9 +122,12 @@ namespace Jaya.Ui.Models
         {
             return new ApplicationConfigModel
             {
-                WidthPx = 800,
-                HeightPx = 600,
-                ThemeName = "Dark"
+                WidthPx = 1280,
+                HeightPx = 720,
+                ThemeName = "Light",
+                PreferIterm = false,
+                DetailsViewSortSettings = new Dictionary<string, DirectorySortSetting>(),
+                DetailsViewSortDefault = null
             };
         }
     }

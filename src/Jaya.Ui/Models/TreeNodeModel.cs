@@ -8,18 +8,21 @@ using Jaya.Shared.Models;
 using Jaya.Ui.Services;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using System;
 
 namespace Jaya.Ui.Models
 {
     public class TreeNodeModel : ModelBase
     {
-        TreeNodeModel _dummyChild;
-        readonly SharedService _shared;
+        TreeNodeModel? _dummyChild;
+        readonly SharedService? _shared;
 
         public delegate void TreeNodeExpanded(TreeNodeModel node, bool isExpaded);
-        public event TreeNodeExpanded NodeExpanded;
+        public event TreeNodeExpanded? NodeExpanded;
 
-        public TreeNodeModel(ProviderServiceBase service, AccountModelBase account, ItemType? nodeType)
+        public TreeNodeModel(ProviderServiceBase? service, AccountModelBase? account, ItemType? nodeType)
         {
             Service = service;
             Account = account;
@@ -29,13 +32,14 @@ namespace Jaya.Ui.Models
             if (Service != null && Account != null)
             {
                 _shared = ServiceLocator.Instance.GetService<SharedService>();
-                _shared.ApplicationConfiguration.PropertyChanged += OnApplicationConfigChanged;
+                if (_shared?.ApplicationConfiguration != null)
+                    _shared.ApplicationConfiguration.PropertyChanged += OnApplicationConfigChanged;
             }
         }
 
         ~TreeNodeModel()
         {
-            if (_shared != null)
+            if (_shared?.ApplicationConfiguration != null)
                 _shared.ApplicationConfiguration.PropertyChanged -= OnApplicationConfigChanged;
         }
 
@@ -55,9 +59,9 @@ namespace Jaya.Ui.Models
 
         public bool IsComputer => NodeType == ItemType.Computer;
 
-        public ProviderServiceBase Service { get; }
+        public ProviderServiceBase? Service { get; }
 
-        public AccountModelBase Account { get; }
+        public AccountModelBase? Account { get; }
 
         public string Label
         {
@@ -68,6 +72,15 @@ namespace Jaya.Ui.Models
         public string ImagePath
         {
             get => Get<string>();
+            set => Set(value);
+        }
+
+        // New: direct image object for binding in views. If ImagePath is set,
+        // this will attempt to load the image via the asset loader so existing
+        // providers remain compatible.
+        public Bitmap? Image
+        {
+            get => Get<Bitmap?>();
             set => Set(value);
         }
 
@@ -86,28 +99,71 @@ namespace Jaya.Ui.Models
 
         public bool IsHavingDummyChild => _dummyChild != null;
 
-        public ObservableCollection<TreeNodeModel> Children { get; }
-
-        public FileSystemObjectModel FileSystemObject
+        public bool NeedsPopulate
         {
-            get => Get<FileSystemObjectModel>();
+            get => Get<bool>();
             set => Set(value);
         }
 
-        private void OnApplicationConfigChanged(object sender, PropertyChangedEventArgs e)
+        public bool IsTreeVisible
+        {
+            get
+            {
+                if (IsDummy)
+                {
+                    return !string.Equals(Service?.Name, "File System", System.StringComparison.OrdinalIgnoreCase);
+                }
+
+                if (_shared?.ApplicationConfiguration?.IsHiddenItemVisible == true)
+                    return true;
+
+                return FileSystemObject?.IsHidden != true;
+            }
+        }
+
+        public ObservableCollection<TreeNodeModel> Children { get; }
+
+        public FileSystemObjectModel? FileSystemObject
+        {
+            get => Get<FileSystemObjectModel?>();
+            set
+            {
+                if (Set(value))
+                {
+                    RaisePropertyChanged(nameof(IsDriveIconVisible));
+                    RaisePropertyChanged(nameof(IsExternalDriveIconVisible));
+                    RaisePropertyChanged(nameof(IsTreeVisible));
+                }
+            }
+        }
+
+        public bool IsDriveIconVisible => IsDrive && !NodeRepresentsExternalDrive();
+
+        public bool IsExternalDriveIconVisible => IsDrive && NodeRepresentsExternalDrive();
+
+        bool NodeRepresentsExternalDrive()
+        {
+            if (FileSystemObject is DirectoryModel directoryModel)
+                return directoryModel.IsExternalDrive;
+
+            return false;
+        }
+
+        private void OnApplicationConfigChanged(object? sender, PropertyChangedEventArgs e)
         {
             switch (e.PropertyName)
             {
                 case nameof(ApplicationConfigModel.IsHiddenItemVisible):
                     if (FileSystemObject != null)
                         FileSystemObject.RaisePropertyChanged(nameof(FileSystemObject.IsHidden));
+                    RaisePropertyChanged(nameof(IsTreeVisible));
                     break;
             }
         }
 
         #endregion
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             var compareWith = obj as TreeNodeModel;
             if (compareWith == null)
@@ -136,8 +192,27 @@ namespace Jaya.Ui.Models
             if (!IsHavingDummyChild)
                 return;
 
-            Children.Remove(_dummyChild);
-            _dummyChild = null;
+            if (_dummyChild != null)
+            {
+                Children.Remove(_dummyChild);
+                _dummyChild = null;
+            }
+        }
+
+        public override string ToString()
+        {
+            string result = base.ToString() ?? "";
+
+            if (!string.IsNullOrEmpty(Label))
+                result = Label;
+            else if (Account != null)
+                result = Account.Name ?? result;
+            else if (FileSystemObject != null && !string.IsNullOrEmpty(FileSystemObject.Name))
+                result = FileSystemObject.Name ?? result;
+            else if (NodeType != null)
+                result = NodeType.ToString() ?? result;
+
+            return result;
         }
     }
 }

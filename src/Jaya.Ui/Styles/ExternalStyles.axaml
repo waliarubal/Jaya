@@ -1,0 +1,25 @@
+﻿<Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  
+    <FluentTheme />
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+    <StyleInclude Source="avares://Jaya.Shared/Styles/DefaultTheme.axaml" />
+    <StyleInclude Source="avares://Jaya.Shared/Styles/GridSplitterStyle.axaml" />
+    <StyleInclude Source="avares://Jaya.Shared/Styles/HyperlinkStyle.axaml" />
+    <StyleInclude Source="avares://Jaya.Shared/Styles/DataGridStyle.axaml" />
+    <StyleInclude Source="avares://Jaya.Shared/Styles/StyledWindowStyle.axaml" />
+    <StyleInclude Source="avares://Jaya.Shared/Styles/RibbonStyle.axaml" />
+    <StyleInclude Source="avares://Jaya.Shared/Styles/GroupBoxStyle.axaml" />
+
+    <StyleInclude Source="avares://Jaya.Ui/Styles/AboutViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/AddressbarViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/ExplorerViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/ManagePluginsViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/MenuViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/NavigationViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/OptionsViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/RibbonViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/StatusbarViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/ToolbarViewStyles.axaml" />
+    <StyleInclude Source="avares://Jaya.Ui/Styles/UpdateViewStyles.axaml" />
+</Styles>

@@ -12,43 +12,41 @@ using System;
 
 namespace Jaya.Shared.Controls
 {
-    public class Hyperlink : Button, IStyleable
+    public class Hyperlink : Button
     {
-        public static readonly DirectProperty<Hyperlink, Uri> UrlProperty;
+        public static readonly DirectProperty<Hyperlink, Uri?> UrlProperty;
 
-        Uri _url;
-        ContentPresenter _container;
+        Uri? _url;
+        ContentPresenter? _container;
 
         static Hyperlink()
         {
-            UrlProperty = AvaloniaProperty.RegisterDirect<Hyperlink, Uri>(nameof(Url), o => o.Url, (o, v) => o.Url = v, null);
+            UrlProperty = AvaloniaProperty.RegisterDirect<Hyperlink, Uri?>(nameof(Url), o => o.Url, (o, v) => o.Url = v, default(Uri));
         }
 
-        public Uri Url
+        public Uri? Url
         {
             get => _url;
             set => SetAndRaise(UrlProperty, ref _url, value);
         }
 
-        Type IStyleable.StyleKey => typeof(Hyperlink);
+        protected override Type StyleKeyOverride => typeof(Hyperlink);
 
-        protected override void OnTemplateApplied(TemplateAppliedEventArgs e)
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
         {
-            base.OnTemplateApplied(e);
+            base.OnAttachedToVisualTree(e);
 
-            _container = GetControl<ContentPresenter>(e, "PART_ContentPresenter");
-            _container.Tapped += delegate
+            _container = this.FindControl<ContentPresenter>("PART_ContentPresenter");
+            if (_container != null)
             {
-                if (Url == null || Design.IsDesignMode)
-                    return;
+                _container.Tapped += delegate
+                {
+                    if (Url == null || Design.IsDesignMode)
+                        return;
 
-                ServiceLocator.Instance.GetService<PlatformService>().OpenBrowser(Url.ToString());
-            };
-        }
-
-        T GetControl<T>(TemplateAppliedEventArgs e, string name) where T : Control
-        {
-            return e.NameScope.Find<T>(name);
+                    ServiceLocator.Instance.GetService<PlatformService>()?.OpenBrowser(Url.ToString());
+                };
+            }
         }
     }
 }

@@ -11,7 +11,7 @@ namespace Jaya.Ui
     static class Constants
     {
         const string IMAGES_PATH_FORMAT = "avares://Jaya.Ui/Assets/Images/{0}";
-        const string REPO_URL = "https://github.com/waliarubal/Jaya/";
+        const string REPO_URL = "https://github.com/lextudio/jaya/";
 
         public const string APP_SHORT_NAME = "JayaFM";
         public const string APP_NAME = "Jaya File Manager";
@@ -28,10 +28,10 @@ namespace Jaya.Ui
         static Constants()
         {
             URL_DONATION = new Uri("https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=DEXCFJ6R48SR2");
-            URL_LICENSE = new Uri("https://raw.githubusercontent.com/waliarubal/Jaya/dev/LICENSE");
+            URL_LICENSE = new Uri("https://raw.githubusercontent.com/lextudio/jaya/dev/LICENSE");
             URL_ISSUES = GetRepositoryUrl("issues");
-            VERSION = Assembly.GetExecutingAssembly().GetName().Version;
-            DATA_DIRECTORY = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), APP_SHORT_NAME);
+            VERSION = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0,0,0,0);
+            DATA_DIRECTORY = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), APP_SHORT_NAME ?? "JayaFM");
         }
 
         static Uri GetRepositoryUrl(string urlFragment)
@@ -64,17 +64,28 @@ namespace Jaya.Ui
 
     public enum CommandType : byte
     {
-        Exit,
-        ToggleToolbars,
-        ToggleToolbarFile,
-        ToggleToolbarEdit,
-        ToggleToolbarView,
-        ToggleToolbarHelp,
-        TogglePaneNavigation,
-        TogglePanePreview,
-        TogglePaneDetails,
-        ToggleItemCheckBoxes,
-        ToggleFileNameExtensions,
-        ToggleHiddenItems
+        None = 0,
+        Exit = 1,
+        Open = 2,
+        Cut = 3,
+        Copy = 4,
+        Paste = 5,
+        NewFolder = 6,
+        ToggleToolbars = 7,
+        ToggleToolbarFile = 8,
+        ToggleToolbarEdit = 9,
+        ToggleToolbarView = 10,
+        ToggleToolbarHelp = 11,
+        TogglePaneNavigation = 12,
+        TogglePanePreview = 13,
+        TogglePaneDetails = 14,
+        ToggleItemCheckBoxes = 15,
+        ToggleFileNameExtensions = 16,
+        ToggleHiddenItems = 17,
+        Delete = 18
+        , SelectAll = 19
+        , SelectNone = 20
+        , InvertSelection = 21
+        , CopyPath = 22
     }
 }

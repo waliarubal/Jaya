@@ -1,0 +1,162 @@
+﻿<UserControl
+    x:Class="Jaya.Ui.Views.NavigationView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="clr-namespace:Jaya.Ui.Converters;assembly=Jaya.Ui"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:j="https://github.com/lextudio/jaya"
+    xmlns:m="clr-namespace:Jaya.Ui.Models;assembly=Jaya.Ui"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="clr-namespace:Jaya.Ui.ViewModels;assembly=Jaya.Ui"
+    xmlns:converters="clr-namespace:Jaya.Ui.Converters;assembly=Jaya.Ui"
+    d:DesignHeight="320"
+    d:DesignWidth="220"
+    j:ViewModelLocator.AutoWireViewModel="True"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <j:BitmapValueConverter x:Key="BitmapValueConverter" />
+        <converters:NullToBoolConverter x:Key="NullToBoolConverter" />
+        <c:TreeNodeLabelConverter x:Key="TreeNodeLabelConverter" />
+        <c:BooleanToTreeNodeVisibilityConverter x:Key="TreeNodeVisibilityConverter" />
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector="TreeViewItem">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="IsVisible" Value="{Binding IsTreeVisible, Mode=OneWay, FallbackValue=True}" />
+        </Style>
+        <Style Selector="TreeViewItem.drop-target">
+            <Setter Property="Background" Value="#203498FF" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+        <StackPanel>
+        <TextBlock Margin="10,8,10,6" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource SystemAccentColor}" Opacity="0.7">FAVORITES</TextBlock>
+        <ItemsControl
+            Classes="locations"
+            Margin="4,0,4,6"
+            ItemsSource="{Binding Favorites}">
+            <ItemsControl.Styles>
+                <Style Selector="ItemsControl.locations Button">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Padding" Value="8,0,8,0" />
+                    <Setter Property="MinHeight" Value="28" />
+                    <Setter Property="CornerRadius" Value="6" />
+                    <Setter Property="Cursor" Value="Hand" />
+                </Style>
+                <Style Selector="ItemsControl.locations Button:pointerover">
+                    <Setter Property="Background" Value="#0a000000" />
+                    <Setter Property="Foreground" Value="{DynamicResource Window.ForegroundBrush}" />
+                </Style>
+                <Style Selector="ItemsControl.locations Button:pressed">
+                    <Setter Property="Background" Value="#14000000" />
+                </Style>
+            </ItemsControl.Styles>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Command="{Binding DataContext.SelectLocationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Focusable="False" HorizontalAlignment="Stretch">
+                        <Grid Height="28" Margin="0" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Folder icon for regular folders -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.Folder.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Folder}" />
+                            <!-- Drive icon for mounted volumes -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.Drive.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Drive}" />
+                            <!-- Download folder icon -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.ArrowDown.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Download}" />
+                            <!-- Trash icon -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.Delete.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Trash}" />
+                            <!-- Computer/Desktop icon -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.Computer.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Computer}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" Foreground="{DynamicResource Window.ForegroundBrush}" FontSize="13" />
+                        </Grid>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Margin="10,12,10,8" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource SystemAccentColor}" Opacity="0.7">LOCATIONS</TextBlock>
+        <ItemsControl
+            Classes="locations"
+            Margin="4,0,4,8"
+            ItemsSource="{Binding Locations}">
+            <ItemsControl.Styles>
+                <Style Selector="ItemsControl.locations Button">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Padding" Value="8,0,8,0" />
+                    <Setter Property="MinHeight" Value="28" />
+                    <Setter Property="CornerRadius" Value="6" />
+                    <Setter Property="Cursor" Value="Hand" />
+                </Style>
+                <Style Selector="ItemsControl.locations Button:pointerover">
+                    <Setter Property="Background" Value="#0a000000" />
+                    <Setter Property="Foreground" Value="{DynamicResource Window.ForegroundBrush}" />
+                </Style>
+                <Style Selector="ItemsControl.locations Button:pressed">
+                    <Setter Property="Background" Value="#14000000" />
+                </Style>
+            </ItemsControl.Styles>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Button Command="{Binding DataContext.SelectLocationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Focusable="False" HorizontalAlignment="Stretch">
+                        <Grid Height="28" Margin="0" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Folder icon for Home/regular folders -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.Folder.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Folder}" />
+                            <!-- Drive icon for volumes/cache -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.Drive.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Drive}" />
+                            <!-- Download folder icon -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.ArrowDown.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Download}" />
+                            <!-- Trash icon -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.Delete.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Trash}" />
+                            <!-- Computer/Desktop icon -->
+                            <Image Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,4,0"
+                                Source="{DynamicResource Icon.Computer.Image}" IsVisible="{Binding IconType, Converter={x:Static c:EnumToBoolConverter.Instance}, ConverterParameter=Computer}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" Foreground="{DynamicResource Window.ForegroundBrush}" FontSize="13" />
+                        </Grid>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TreeView
+        Padding="0"
+        BorderThickness="0"
+        ItemsSource="{Binding Node.Children, Mode=OneWay}"
+        SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+        SelectionMode="Single">
+            <TreeView.ItemTemplate>
+                <TreeDataTemplate DataType="{x:Type m:TreeNodeModel}" ItemsSource="{Binding Children}">
+                    <StackPanel Orientation="Horizontal">
+                        <Image
+                            Classes="Icon"
+                            Width="16"
+                            Height="16"
+                            Stretch="Uniform"
+                            IsVisible="{Binding Image, Converter={StaticResource NullToBoolConverter}}"
+                            Source="{Binding Image}" />
+                        <TextBlock Text="{Binding ., Converter={StaticResource TreeNodeLabelConverter}}" />
+                    </StackPanel>
+                </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+        </StackPanel>
+    </ScrollViewer>
+    </UserControl>

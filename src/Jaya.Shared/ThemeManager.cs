@@ -1,6 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Jaya.Shared.Base;
 using Jaya.Shared.Models;
 using System;
@@ -11,9 +12,11 @@ namespace Jaya.Shared
     public sealed class ThemeManager : ModelBase
     {
         static readonly object _syncLock;
-        static ThemeManager _instance;
+        static ThemeManager? _instance;
         readonly List<ThemeModel> _themes;
         readonly List<Window> _windows;
+        readonly Dictionary<Window, List<IStyle>> _windowStyles;
+        ThemeModel? _selectedTheme;
 
         static ThemeManager()
         {
@@ -23,18 +26,19 @@ namespace Jaya.Shared
         private ThemeManager()
         {
             _windows = new List<Window>();
+            _windowStyles = new Dictionary<Window, List<IStyle>>();
 
             _themes = new List<ThemeModel>
             {
-                new ThemeModel("Light",
-                    new Uri("avares://Avalonia.Themes.Default/Accents/BaseLight.xaml"),
-                    new Uri("avares://Jaya.Shared/Styles/Accents/BaseLight.xaml")),
-                new ThemeModel("Dark",
-                    new Uri("avares://Avalonia.Themes.Default/Accents/BaseDark.xaml"),
-                    new Uri("avares://Jaya.Shared/Styles/Accents/BaseDark.xaml"))
+                new ThemeModel("Light", ThemeVariant.Light,
+                    new Uri("avares://Avalonia.Themes.Fluent/FluentTheme.xaml"),
+                    new Uri("avares://Jaya.Shared/Styles/Accents/BaseLight.axaml")),
+                new ThemeModel("Dark", ThemeVariant.Dark,
+                    new Uri("avares://Avalonia.Themes.Fluent/FluentTheme.xaml"),
+                    new Uri("avares://Jaya.Shared/Styles/Accents/BaseDark.axaml"))
             };
 
-            SelectedTheme = _themes[0];
+            ApplyTheme(_themes[0]);
         }
 
         public static ThemeManager Instance
@@ -46,49 +50,64 @@ namespace Jaya.Shared
                     if (_instance == null)
                         _instance = new ThemeManager();
 
-                    return _instance;
+                    return _instance!;
                 }
             }
         }
 
         public IEnumerable<ThemeModel> Themes => _themes;
 
-        public ThemeModel SelectedTheme
+        public ThemeModel? SelectedTheme => _selectedTheme;
+
+        public void ApplyTheme(ThemeModel value)
         {
-            get => Get<ThemeModel>();
-            set
+            if (Design.IsDesignMode || value == null || value.Styles == null || value.Styles.Count == 0)
+                return;
+
+            if (_selectedTheme == value)
+                return;
+
+            var previousTheme = _selectedTheme;
+            _selectedTheme = value;
+
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                if (Design.IsDesignMode)
-                    return;
+                if (Application.Current != null)
+                {
+                    Application.Current.RequestedThemeVariant = value.Variant;
 
-                var currentTheme = Get<ThemeModel>();
+                    var currentAppStyles = new List<IStyle>();
+                    currentAppStyles.AddRange(Application.Current.Styles);
 
-                if (!Set(value) || value.Styles.Count == 0)
-                    return;
+                var removalCount = Math.Min(2, currentAppStyles.Count);
+                if (removalCount > 0)
+                    currentAppStyles.RemoveRange(0, removalCount);
 
-                var currentAppStyles = new List<IStyle>();
-                currentAppStyles.AddRange(Application.Current.Styles);
+                if (SelectedTheme != null)
+                    currentAppStyles.InsertRange(0, SelectedTheme.Styles);
 
-                // remove default theme styles
-                currentAppStyles.RemoveRange(0, 2);
+                    Application.Current.Styles.Clear();
+                    Application.Current.Styles.AddRange(currentAppStyles);
+                }
 
-                currentAppStyles.InsertRange(0, SelectedTheme.Styles);
-
-                Application.Current.Styles.Clear();
-                Application.Current.Styles.AddRange(currentAppStyles);
-
-                if (currentTheme != null)
+                if (previousTheme != null)
                 {
                     foreach (var window in _windows)
                     {
-                        foreach (var style in currentTheme.Styles)
-                            window.Styles.Remove(style);
+                        if (_windowStyles.TryGetValue(window, out var attached))
+                        {
+                            foreach (var style in attached)
+                                window.Styles.Remove(style);
+                        }
 
-                        foreach (var style in SelectedTheme.Styles)
+                        var newStyles = SelectedTheme != null ? CloneStyles(SelectedTheme) : new List<IStyle>();
+                        _windowStyles[window] = newStyles;
+
+                        foreach (var style in newStyles)
                             window.Styles.Add(style);
                     }
                 }
-            }
+            }, Avalonia.Threading.DispatcherPriority.Background);
         }
 
         public void EnableTheme(Window window)
@@ -96,8 +115,11 @@ namespace Jaya.Shared
             if (Design.IsDesignMode)
             {
                 if (SelectedTheme != null && SelectedTheme.Styles.Count > 0)
-                    foreach (var style in SelectedTheme.Styles)
+                {
+                    var styles = CloneStyles(SelectedTheme);
+                    foreach (var style in styles)
                         window.Styles.Add(style);
+                }
             }
 
             window.Opened += (sender, e) =>
@@ -105,14 +127,50 @@ namespace Jaya.Shared
                 _windows.Add(window);
 
                 if (SelectedTheme != null && SelectedTheme.Styles.Count > 0)
-                    foreach (var style in SelectedTheme.Styles)
+                {
+                    var styles = CloneStyles(SelectedTheme);
+                    _windowStyles[window] = styles;
+
+                    foreach (var style in styles)
                         window.Styles.Add(style);
+                }
             };
 
             window.Closing += (sender, e) =>
             {
+                if (_windowStyles.TryGetValue(window, out var attached))
+                {
+                    foreach (var style in attached)
+                        window.Styles.Remove(style);
+
+                    _windowStyles.Remove(window);
+                }
+
                 _windows.Remove(window);
             };
+        }
+
+        static List<IStyle> CloneStyles(ThemeModel theme)
+        {
+            var clones = new List<IStyle>();
+
+            foreach (var style in theme.Styles)
+            {
+                if (style is Avalonia.Markup.Xaml.Styling.StyleInclude include)
+                {
+                    var clone = new Avalonia.Markup.Xaml.Styling.StyleInclude(include.Source)
+                    {
+                        Source = include.Source
+                    };
+                    clones.Add(clone);
+                }
+                else
+                {
+                    clones.Add(style);
+                }
+            }
+
+            return clones;
         }
     }
 }

@@ -3,11 +3,11 @@
 // Licensed under the 3-Clause BSD license. See LICENSE file in the project root for full license information.
 //
 using Jaya.Shared.Base;
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
+using Avalonia.Media.Imaging;
 
 namespace Jaya.Shared.Models
 {
-    [JsonObject(MemberSerialization.OptIn)]
     public abstract class AccountModelBase: ModelBase
     {
         protected AccountModelBase(string id, string name)
@@ -16,15 +16,15 @@ namespace Jaya.Shared.Models
             Name = name;
         }
 
-        [JsonProperty]
+            [JsonPropertyName("id")]
         public string Id
         {
             get => Get<string>();
             protected set => Set(value);
         }
 
-        [JsonProperty]
-        public string Name
+            [JsonPropertyName("name")]
+            public string Name
         {
             get => Get<string>();
             protected set => Set(value);
@@ -33,6 +33,12 @@ namespace Jaya.Shared.Models
         public string ImagePath
         {
             get => Get<string>();
+            set => Set(value);
+        }
+
+        public Bitmap? Image
+        {
+            get => Get<Bitmap?>();
             set => Set(value);
         }
 
@@ -50,7 +56,7 @@ namespace Jaya.Shared.Models
 
         public override string ToString()
         {
-            return Name;
+            return Name ?? string.Empty;
         }
 
         public override int GetHashCode()
@@ -58,7 +64,7 @@ namespace Jaya.Shared.Models
             return Id.GetHashCode();
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (!(obj is AccountModelBase compareWith))
                 return false;

@@ -17,31 +17,38 @@ namespace Jaya.Provider.Ftp.Services
 {
     public class FtpService : ProviderServiceBase, IProviderService
     {
+        // TODO: Implement IFileCreateService.CreateDirectoryAsync for FTP provider
         public FtpService()
         {
             Name = "FTP/FTPS";
             ImagePath = "avares://Jaya.Provider.Ftp/Assets/Images/Ftp-32.png";
+            Image = LoadImageFromPath(ImagePath);
             Description = "View your FTP/FTPS accounts, inspect their contents and play with directories & files stored within them.";
             ConfigurationEditorType = typeof(ConfigurationView);
         }
 
-        async Task<FtpClient> GetConnection(AccountModel account)
+        async Task<AsyncFtpClient> GetConnection(AccountModel? account)
         {
-            var connection = new FtpClient();
-            connection.Host = account.Host;
-            connection.Port = account.Port;
+            // FluentFTP v40+ has distinct sync/async clients. Since this service is async,
+            // use AsyncFtpClient to avoid blocking threads.
 
-            if (!account.IsAnonymous)
+            AsyncFtpClient client;
+
+            if (account != null && !account.IsAnonymous)
             {
                 var credentials = new NetworkCredential(account.UserName, account.Password);
-                connection.Credentials = credentials;
+                client = new AsyncFtpClient(account.Host, credentials, account.Port);
+            }
+            else
+            {
+                client = new AsyncFtpClient(account?.Host ?? string.Empty, account?.Port ?? 21);
             }
 
-            await connection.ConnectAsync();
-            return connection;
+            await client.Connect();
+            return client;
         }
 
-        public override async Task<DirectoryModel> GetDirectoryAsync(AccountModelBase account, DirectoryModel directory = null)
+        public override async Task<DirectoryModel?> GetDirectoryAsync(AccountModelBase account, DirectoryModel? directory = null)
         {
             var model = GetFromCache(account, directory);
             if (model != null)
@@ -54,19 +61,19 @@ namespace Jaya.Provider.Ftp.Services
 
             var path = directory == null || string.IsNullOrEmpty(directory.Path) ? "/" : directory.Path;
 
-            model.Name = directory.Name;
+            model.Name = directory?.Name ?? string.Empty;
             model.Path = path;
             model.Directories = new List<DirectoryModel>();
             model.Files = new List<FileModel>();
 
-            using (var client = await GetConnection(account as AccountModel))
+            await using (var client = await GetConnection(account as AccountModel))
             {
-                var entries = await client.GetListingAsync(path, FtpListOption.AllFiles);
+                var entries = await client.GetListing(path, FtpListOption.AllFiles);
                 foreach (var entry in entries)
                 {
                     switch (entry.Type)
                     {
-                        case FtpFileSystemObjectType.Directory:
+                        case FtpObjectType.Directory:
                             var dir = new DirectoryModel();
                             dir.Id = entry.FullName.GetHashCode().ToString();
                             dir.Name = entry.Name;
@@ -77,7 +84,7 @@ namespace Jaya.Provider.Ftp.Services
                             model.Directories.Add(dir);
                             break;
 
-                        case FtpFileSystemObjectType.File:
+                        case FtpObjectType.File:
                             var file = new FileModel();
                             file.Id = entry.FullName.GetHashCode().ToString();
                             file.Name = entry.Name;
@@ -91,27 +98,30 @@ namespace Jaya.Provider.Ftp.Services
                 }
 
                 if (client.IsConnected)
-                    await client.DisconnectAsync();
+                    await client.Disconnect();
             }
 
             AddToCache(account, model);
             return model;
         }
 
-        protected override async Task<AccountModelBase> AddAccountAsync(AccountModelBase account = null)
+        protected override async Task<AccountModelBase?> AddAccountAsync(AccountModelBase? account = null)
         {
             var ftpAccount = account as AccountModel;
 
-            using (var connection = await GetConnection(ftpAccount))
+            await using (var connection = await GetConnection(ftpAccount))
             {
                 if (!connection.IsConnected)
                     return null;
 
-                await connection.DisconnectAsync();
+                await connection.Disconnect();
 
                 var config = GetConfiguration<ConfigModel>();
-                config.Accounts.Add(ftpAccount);
-                SetConfiguration(config);
+                if (ftpAccount != null)
+                {
+                    config.Accounts.Add(ftpAccount);
+                    SetConfiguration(config);
+                }
 
                 return ftpAccount;
             }
@@ -121,9 +131,14 @@ namespace Jaya.Provider.Ftp.Services
         {
             var config = GetConfiguration<ConfigModel>();
 
-            var isRemoved = config.Accounts.Remove(account as AccountModel);
-            if (isRemoved)
-                SetConfiguration(config);
+            var acc = account as AccountModel;
+            var isRemoved = false;
+            if (acc != null)
+            {
+                isRemoved = config.Accounts.Remove(acc);
+                if (isRemoved)
+                    SetConfiguration(config);
+            }
 
             return await Task.Run(() => isRemoved);
         }
@@ -134,7 +149,7 @@ namespace Jaya.Provider.Ftp.Services
             return await Task.Run(() => config.Accounts);
         }
 
-        public override Task FormatAsync(AccountModelBase account, DirectoryModel directory = null)
+        public override Task FormatAsync(AccountModelBase account, DirectoryModel? directory = null)
         {
             throw new NotImplementedException();
         }

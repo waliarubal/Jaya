@@ -8,7 +8,6 @@ using Google.Apis.Drive.v3.Data;
 using Google.Apis.Oauth2.v2;
 using Google.Apis.Oauth2.v2.Data;
 using Google.Apis.Services;
-using Google.Apis.Util;
 using Google.Apis.Util.Store;
 using Jaya.Provider.GoogleDrive.Models;
 using Jaya.Provider.GoogleDrive.Views;
@@ -25,15 +24,16 @@ namespace Jaya.Provider.GoogleDrive.Services
 {
     public class GoogleDriveService : ProviderServiceBase, IProviderService
     {
+        // TODO: Implement IFileCreateService.CreateDirectoryAsync for Google Drive provider
         const string CLIENT_ID = "538742722606-equtrav33c2tqaq2io7h19mkf4ch6jbp.apps.googleusercontent.com";
         const string CLIENT_SECRET = "UGprjYfFkb--RHnGbgAnm_Aj";
 
         const string MIME_TYPE_FILE = "application/vnd.google-apps.file";
         const string MIME_TYPE_DIRECTORY = "application/vnd.google-apps.folder";
 
-        ConfigModel _config;
-        UserCredential _credential;
-        IDataStore _dataStore;
+        ConfigModel? _config;
+        UserCredential? _credential;
+        IDataStore? _dataStore;
 
         /// <summary>
         /// Refer pages https://www.daimto.com/google-drive-authentication-c/ and https://www.daimto.com/google-drive-api-c/ for examples.
@@ -42,6 +42,7 @@ namespace Jaya.Provider.GoogleDrive.Services
         {
             Name = "Google Drive";
             ImagePath = "avares://Jaya.Provider.GoogleDrive/Assets/Images/GoogleDrive-32.png";
+            Image = LoadImageFromPath(ImagePath);
             Description = "View your Google Drive accounts, inspect their contents and play with directories & files stored within them.";
             ConfigurationEditorType = typeof(ConfigurationView);
         }
@@ -55,7 +56,7 @@ namespace Jaya.Provider.GoogleDrive.Services
                 if (_dataStore == null)
                     _dataStore = new FileDataStore(ConfigurationDirectory, true);
 
-                return _dataStore;
+                return _dataStore!;
             }
         }
 
@@ -68,14 +69,14 @@ namespace Jaya.Provider.GoogleDrive.Services
                     _config = GetConfiguration<ConfigModel>();
                     _config.PropertyChanged += (sender, e) =>
                     {
-                        if (e.PropertyName.Equals(nameof(ConfigModel.Accounts)))
+                        if (string.Equals(e.PropertyName, nameof(ConfigModel.Accounts), StringComparison.Ordinal))
                             return;
 
                         SetConfiguration(_config);
                     };
                 }
-                    
-                return _config;
+
+                return _config!;
             }
         }
 
@@ -89,9 +90,9 @@ namespace Jaya.Provider.GoogleDrive.Services
             };
         }
 
-        async Task<UserCredential> GetCredential()
+        async Task<UserCredential?> GetCredential()
         {
-            if (_credential != null && !_credential.Token.IsExpired(SystemClock.Default))
+            if (_credential != null && !_credential.Token.IsStale)
                 return _credential;
 
             var scopes = new string[]
@@ -108,7 +109,10 @@ namespace Jaya.Provider.GoogleDrive.Services
             };
 
             _credential = await GoogleWebAuthorizationBroker.AuthorizeAsync(secret, scopes, Environment.UserName, CancellationToken.None, DataStore);
-            if (_credential.Token.IsExpired(SystemClock.Default))
+            if (_credential == null)
+                return null;
+
+            if (_credential.Token.IsStale)
             {
                 var isRefreshed = await _credential.RefreshTokenAsync(CancellationToken.None);
                 if (!isRefreshed)
@@ -118,7 +122,7 @@ namespace Jaya.Provider.GoogleDrive.Services
             return _credential;
         }
 
-        public override async Task<DirectoryModel> GetDirectoryAsync(AccountModelBase account, DirectoryModel directory = null)
+        public override async Task<DirectoryModel?> GetDirectoryAsync(AccountModelBase account, DirectoryModel? directory = null)
         {
             var model = GetFromCache(account, directory);
             if (model != null)
@@ -126,17 +130,19 @@ namespace Jaya.Provider.GoogleDrive.Services
             else
                 model = new DirectoryModel();
 
-            model.Name = directory.Name;
-            model.Path = directory.Path;
+            model.Name = directory?.Name ?? string.Empty;
+            model.Path = directory?.Path ?? string.Empty;
             model.Directories = new List<DirectoryModel>();
             model.Files = new List<FileModel>();
 
             var credentials = await GetCredential();
+            if (credentials == null)
+                return null;
 
             var parent = directory == null || directory.Id == null ? "root" : directory.Id;
 
             var query = new StringBuilder();
-            if (directory.Id == null)
+            if (directory == null || directory.Id == null)
                 query.Append(" and 'root' in parents");
             else
                 query.Append(" and '' in parents");
@@ -156,30 +162,33 @@ namespace Jaya.Provider.GoogleDrive.Services
                     foreach (var entry in entries.Files)
                     {
                         var parents = entry.Parents;
-                        if (entry.MimeType.Equals(MIME_TYPE_DIRECTORY))
+                        var mime = entry.MimeType ?? string.Empty;
+                        if (mime.Equals(MIME_TYPE_DIRECTORY))
                         {
                             var dir = new DirectoryModel();
                             dir.Id = entry.Id;
-                            dir.Name = entry.Name;
-                            dir.Path = entry.Name;
+                            dir.Name = entry.Name ?? string.Empty;
+                            dir.Path = entry.Name ?? string.Empty;
                             dir.Size = entry.Size;
-                            dir.Created = entry.CreatedTime;
-                            dir.Modified = entry.ModifiedTime;
-                            model.Directories.Add(dir);
+                            dir.Created = entry.CreatedTimeDateTimeOffset?.DateTime;
+                            dir.Modified = entry.ModifiedTimeDateTimeOffset?.DateTime;
+                            if (dir != null)
+                                model.Directories.Add(dir);
                         }
                         else
                         {
-                            var nameParts = SplitName(entry.Name);
+                            var nameParts = SplitName(entry.Name ?? string.Empty);
 
                             var file = new FileModel();
                             file.Id = entry.Id;
                             file.Name = nameParts.Name;
-                            file.Extension = nameParts.Extension;
-                            file.Path = entry.Name;
+                            file.Extension = nameParts.Extension ?? string.Empty;
+                            file.Path = entry.Name ?? string.Empty;
                             file.Size = entry.Size;
-                            file.Created = entry.CreatedTime;
-                            file.Modified = entry.ModifiedTime;
-                            model.Files.Add(file);
+                            file.Created = entry.CreatedTimeDateTimeOffset?.DateTime;
+                            file.Modified = entry.ModifiedTimeDateTimeOffset?.DateTime;
+                            if (file != null)
+                                model.Files.Add(file);
                         }
                     }
 
@@ -196,7 +205,7 @@ namespace Jaya.Provider.GoogleDrive.Services
             return model;
         }
 
-        protected override async Task<AccountModelBase> AddAccountAsync(AccountModelBase account = null)
+        protected override async Task<AccountModelBase?> AddAccountAsync(AccountModelBase? account = null)
         {
             var credentials = await GetCredential();
             if (credentials == null)
@@ -225,9 +234,14 @@ namespace Jaya.Provider.GoogleDrive.Services
         {
             var config = GetConfiguration<ConfigModel>();
 
-            var isRemoved = config.Accounts.Remove(account as AccountModel);
-            if (isRemoved)
-                SetConfiguration(config);
+            var acc = account as AccountModel;
+            var isRemoved = false;
+            if (acc != null)
+            {
+                isRemoved = config.Accounts.Remove(acc);
+                if (isRemoved)
+                    SetConfiguration(config);
+            }
 
             return await Task.Run(() => isRemoved);
         }
@@ -238,7 +252,7 @@ namespace Jaya.Provider.GoogleDrive.Services
             return await Task.Run(() => config.Accounts);
         }
 
-        public override Task FormatAsync(AccountModelBase account, DirectoryModel directory = null)
+        public override Task FormatAsync(AccountModelBase account, DirectoryModel? directory = null)
         {
             throw new NotImplementedException();
         }

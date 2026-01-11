@@ -5,22 +5,24 @@
 using Jaya.Shared;
 using Jaya.Shared.Services;
 using Jaya.Ui.Models;
-using RestSharp;
-using RestSharp.Serializers.NewtonsoftJson;
 using System;
+using System.Runtime.InteropServices;
 using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Threading.Tasks;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Jaya.Ui.Services
 {
-    public sealed class UpdateService: IService
+    public sealed class UpdateService : IService
     {
         const string GITHUB_API = "https://api.github.com/";
 
-        readonly SharedService _sharedService;
-        readonly IPlatformService _platformService;
+        readonly SharedService? _sharedService;
+        readonly IPlatformService? _platformService;
         readonly bool _isPortable;
 
         public UpdateService()
@@ -30,8 +32,9 @@ namespace Jaya.Ui.Services
 
             _isPortable = true;
 
-            Version = Assembly.GetExecutingAssembly().GetName().Version;
-            VersionString = string.Format("{0}.{1}.{2}.{3}", Version.Major, Version.Minor, Version.Build, Version.Revision);
+            Version = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0, 0);
+            var v = Version;
+            VersionString = string.Format("{0}.{1}.{2}.{3}", v.Major, v.Minor, v.Build, v.Revision);
             Bitness = Environment.Is64BitOperatingSystem ? (byte)64 : (byte)32;
         }
 
@@ -39,9 +42,9 @@ namespace Jaya.Ui.Services
 
         public Version Version { get; }
 
-        public DateTime? Checked => _sharedService?.UpdateConfiguration.Checked;
+        public DateTime? Checked => _sharedService?.UpdateConfiguration?.Checked;
 
-        public ReleaseModel Update => _sharedService?.UpdateConfiguration.Update;
+        public ReleaseModel? Update => _sharedService?.UpdateConfiguration?.Update;
 
         public string VersionString { get; }
 
@@ -51,18 +54,51 @@ namespace Jaya.Ui.Services
 
         public async Task CheckForUpdate()
         {
-            var client = new RestClient(GITHUB_API);
-            client.UseNewtonsoftJson();
+            using var http = new HttpClient { BaseAddress = new Uri(GITHUB_API) };
+            // GitHub API requires a User-Agent header
+            if (!http.DefaultRequestHeaders.Contains("User-Agent"))
+                http.DefaultRequestHeaders.Add("User-Agent", "Jaya-App");
 
-            var request = new RestRequest("repos/waliarubal/Jaya/releases", DataFormat.Json);
+            var resp = await http.GetAsync("repos/lextudio/jaya/releases");
+            resp.EnsureSuccessStatusCode();
 
-            var response = await client.GetAsync<ReleaseModel[]>(request);
+            var stream = await resp.Content.ReadAsStreamAsync();
+            var options = new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+                Converters = { new JsonStringEnumConverter() }
+            };
 
-            if (response.Length > 0 && Version.CompareTo(response[0].Version) < 0 && Update.Downloads != null && Update.Downloads.Length == 0)
-                _sharedService.UpdateConfiguration.Update = response[0];
+            var releases = await JsonSerializer.DeserializeAsync<ReleaseModel[]>(stream, options).ConfigureAwait(false);
 
-            _sharedService.UpdateConfiguration.Checked = DateTime.Now;
-            _sharedService.SaveConfigurations();
+            if (releases != null && releases.Length > 0 && releases[0] != null)
+            {
+                var first = releases[0];
+                if (first != null && Version.CompareTo(first.Version) < 0 && first.Downloads != null && first.Downloads.Length > 0 && _sharedService?.UpdateConfiguration != null)
+                {
+                    _sharedService.UpdateConfiguration.Update = first;
+                }
+            }
+
+            if (_sharedService != null && _sharedService.UpdateConfiguration != null)
+            {
+                _sharedService.UpdateConfiguration.Checked = DateTime.Now;
+            }
+            // Update the checked timestamp once and persist below.
+            if (releases != null && releases.Length > 0 && releases[0] != null)
+            {
+                var latest = releases[0];
+                if (latest != null && latest.Downloads != null && latest.Downloads.Length > 0 && Version.CompareTo(latest.Version) < 0)
+                {
+                    if (_sharedService?.UpdateConfiguration != null)
+                        _sharedService.UpdateConfiguration.Update = latest;
+                }
+            }
+
+            if (_sharedService != null && _sharedService.UpdateConfiguration != null)
+            {
+                _sharedService.UpdateConfiguration.Checked = DateTime.Now;
+            }
         }
 
         public async Task DownloadUpdate()
@@ -70,11 +106,15 @@ namespace Jaya.Ui.Services
             if (Update == null)
                 return;
 
-            var updateFilePrefix = string.Format("{0}{1}", _platformService.GetPlatform(), _isPortable ? "_portable" : string.Empty);
+            var platform = _platformService != null ? _platformService.GetPlatform() : OSPlatform.Create("unknown");
+            var updateFilePrefix = string.Format("{0}{1}", platform.ToString(), _isPortable ? "_portable" : string.Empty);
 
-            Uri url = null;
-            foreach(var download in Update.Downloads)
+            Uri? url = null;
+            foreach (var download in Update?.Downloads ?? Array.Empty<ReleaseAssetModel>())
             {
+                if (download?.Url == null)
+                    continue;
+
                 if (download.Url.Contains(updateFilePrefix, StringComparison.OrdinalIgnoreCase))
                 {
                     url = new Uri(download.Url, UriKind.Absolute);
@@ -85,18 +125,18 @@ namespace Jaya.Ui.Services
             if (url == null)
                 return;
 
-            var client = new RestClient();
-
-            var request = new RestRequest(url, Method.GET);
-
-            var response = await client.ExecuteAsync(request);
-            if (response.StatusCode == HttpStatusCode.OK)
+            using var http = new HttpClient();
+            var response = await http.GetAsync(url);
+            if (response.IsSuccessStatusCode && _sharedService != null && _sharedService.UpdateConfiguration != null)
             {
-                if (!Directory.Exists(_sharedService.UpdateConfiguration.DownloadDirectory))
-                    Directory.CreateDirectory(_sharedService.UpdateConfiguration.DownloadDirectory);
+                var downloadDir = _sharedService.UpdateConfiguration.DownloadDirectory ?? Path.GetTempPath();
+                if (!Directory.Exists(downloadDir))
+                    Directory.CreateDirectory(downloadDir);
 
-                var updateFilePath = Path.Combine(_sharedService.UpdateConfiguration.DownloadDirectory, Path.GetFileName(url.LocalPath));
-                File.WriteAllBytes(updateFilePath, response.RawBytes);
+                var updateFilePath = Path.Combine(downloadDir, Path.GetFileName(url.LocalPath));
+                await using var src = await response.Content.ReadAsStreamAsync();
+                await using var dst = File.OpenWrite(updateFilePath);
+                await src.CopyToAsync(dst);
             }
         }
     }

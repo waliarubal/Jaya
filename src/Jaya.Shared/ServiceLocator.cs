@@ -14,7 +14,7 @@ namespace Jaya.Shared
 {
     public sealed class ServiceLocator : IDisposable
     {
-        static ServiceLocator _instance;
+        static ServiceLocator? _instance;
         static readonly object _syncRoot;
         readonly Dictionary<string, IProviderService> _providersCache;
         readonly Dictionary<string, IService> _serviceCache;
@@ -47,11 +47,11 @@ namespace Jaya.Shared
                         _instance = new ServiceLocator();
                 }
 
-                return _instance;
+                return _instance!;
             }
         }
 
-        internal ServiceProvider Container { get; private set; }
+        internal ServiceProvider? Container { get; private set; }
 
         internal bool IsCacheInitialized { get; private set; }
 
@@ -68,18 +68,29 @@ namespace Jaya.Shared
             container.AddSingleton<IPlatformService, PlatformService>();
 
             var assemblies = new List<Assembly>();
+            var seen = new HashSet<string>(StringComparer.InvariantCultureIgnoreCase);
 
-            foreach (var fileName in Directory.GetFiles(Environment.CurrentDirectory, "Jaya.Provider.*.dll", SearchOption.TopDirectoryOnly))
+            foreach (var fileName in GetProviderDllPaths())
             {
-                var assembly = Assembly.LoadFrom(fileName);
-                assemblies.Add(assembly);
+                try
+                {
+                    var assembly = Assembly.LoadFrom(fileName);
+                    var name = assembly.FullName ?? assembly.GetName().Name ?? fileName;
+                    if (seen.Add(name))
+                        assemblies.Add(assembly);
+                }
+                catch { }
             }
 
             var currentDomainAssemblies = AppDomain.CurrentDomain.GetAssemblies();
             foreach (var assembly in currentDomainAssemblies)
             {
-                if (assembly.FullName.StartsWith("Jaya.", StringComparison.InvariantCultureIgnoreCase) &&
-                    !assembly.FullName.StartsWith("Jaya.Shared", StringComparison.InvariantCultureIgnoreCase))
+                var fullName = assembly.FullName ?? string.Empty;
+                if (!fullName.StartsWith("Jaya.", StringComparison.InvariantCultureIgnoreCase) ||
+                    fullName.StartsWith("Jaya.Shared", StringComparison.InvariantCultureIgnoreCase))
+                    continue;
+
+                if (seen.Add(fullName))
                     assemblies.Add(assembly);
             }
 
@@ -107,6 +118,24 @@ namespace Jaya.Shared
             UnregisterServices();
         }
 
+        IEnumerable<string> GetProviderDllPaths()
+        {
+            var searchPatterns = new[] { Environment.CurrentDirectory, AppContext.BaseDirectory };
+            var seen = new HashSet<string>(StringComparer.InvariantCultureIgnoreCase);
+
+            foreach (var root in searchPatterns)
+            {
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                    continue;
+
+                foreach (var file in Directory.GetFiles(root, "Jaya.Provider.*.dll", SearchOption.TopDirectoryOnly))
+                {
+                    if (seen.Add(file))
+                        yield return file;
+                }
+            }
+        }
+
         void AddToContainer(ServiceCollection collection, Assembly assembly)
         {
             var serviceInterfaceType = typeof(IService);
@@ -132,14 +161,14 @@ namespace Jaya.Shared
             if (IsCacheInitialized)
                 return true;
 
-            var services = Container.GetServices<IService>();
+            var services = Container?.GetServices<IService>() ?? Array.Empty<IService>();
             foreach (var service in services)
             {
                 var serviceType = service.GetType();
                 _serviceCache.Add(serviceType.Name, service);
             }
 
-            var providers = Container.GetServices<IProviderService>();
+            var providers = Container?.GetServices<IProviderService>() ?? Array.Empty<IProviderService>();
             foreach (var provider in providers)
             {
                 var providerType = provider.GetType();
@@ -153,19 +182,31 @@ namespace Jaya.Shared
         {
             if (Container == null)
             {
-                Container = RegisterServices();
-                IsCacheInitialized = InitializeCache();
+                lock (_syncRoot)
+                {
+                    if (Container == null)
+                    {
+                        Container = RegisterServices();
+                        IsCacheInitialized = InitializeCache();
+                    }
+                }
             }
 
             return _providersCache.Values;
         }
 
-        public T GetService<T>() where T : class, IService
+        public T? GetService<T>() where T : class, IService
         {
             if (Container == null)
             {
-                Container = RegisterServices();
-                IsCacheInitialized = InitializeCache();
+                lock (_syncRoot)
+                {
+                    if (Container == null)
+                    {
+                        Container = RegisterServices();
+                        IsCacheInitialized = InitializeCache();
+                    }
+                }
             }
 
             if (_serviceCache.TryGetValue(typeof(T).Name, out var service))
@@ -174,12 +215,18 @@ namespace Jaya.Shared
             return Container.GetService<T>();
         }
 
-        public T GetProviderService<T>() where T : class, IProviderService
+        public T? GetProviderService<T>() where T : class, IProviderService
         {
             if (Container == null)
             {
-                Container = RegisterServices();
-                IsCacheInitialized = InitializeCache();
+                lock (_syncRoot)
+                {
+                    if (Container == null)
+                    {
+                        Container = RegisterServices();
+                        IsCacheInitialized = InitializeCache();
+                    }
+                }
             }
 
             if (_providersCache.TryGetValue(typeof(T).Name, out var service))
