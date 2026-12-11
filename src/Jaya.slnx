@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Jaya.Common/Jaya.Common.csproj" Id="c2e585dd-0b23-4fd9-a9bd-b079ffbf10e7" />
+  <Project Path="Jaya.Shell/Jaya.Shell.csproj" />
+</Solution>
